@@ -1,0 +1,181 @@
+name: Build Custom iStoreOS (ESXi Main + Synology Side)
+
+on:
+  workflow_dispatch:
+    inputs:
+      istoreos_branch:
+        description: 'iStoreOS 源码分支 (istoreos-24.10 稳定 opkg / istoreos-25.12 新版 apk)'
+        required: true
+        default: 'istoreos-24.10'
+        type: choice
+        options:
+          - istoreos-24.10
+          - istoreos-25.12
+      main_lan_ip:
+        description: 'ESXi 主路由后台 IP'
+        required: true
+        default: '192.168.2.1'
+      main_disk_gb:
+        description: 'ESXi 主路由虚拟磁盘大小 (GB)'
+        required: true
+        default: '80'
+      side_lan_ip:
+        description: '群晖旁路由后台 IP (需与主路由同网段且未被占用)'
+        required: true
+        default: '192.168.2.3'
+      side_gateway:
+        description: '群晖旁路由上级网关 (即主路由 IP)'
+        required: true
+        default: '192.168.2.1'
+      side_disk_gb:
+        description: '群晖旁路由虚拟磁盘大小 (GB)'
+        required: true
+        default: '80'
+      memory_mb:
+        description: 'OVA 默认内存 (MB)'
+        required: true
+        default: '512'
+      enable_docker:
+        description: '内置 Docker (512MB 内存不建议开启)'
+        required: true
+        default: false
+        type: boolean
+      enable_oaf:
+        description: '内置 OpenAppFilter 应用过滤 (上网控制)'
+        required: true
+        default: true
+        type: boolean
+
+env:
+  TZ: Asia/Shanghai
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    permissions:
+      contents: write
+
+    steps:
+      - name: 检出本仓库
+        uses: actions/checkout@v4
+
+      - name: 释放 Runner 磁盘空间
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune --all --force || true
+          sudo apt-get -qq autoremove --purge
+          sudo apt-get -qq clean
+          df -hT
+
+      - name: 安装编译依赖
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y \
+            build-essential clang flex bison g++ gawk gcc-multilib g++-multilib gettext git \
+            libncurses-dev libssl-dev python3 python3-dev python3-setuptools python3-pyelftools \
+            rsync swig unzip zlib1g-dev file wget curl ccache xsltproc libelf-dev zstd \
+            qemu-utils gdisk parted mtools dosfstools genisoimage xxd libpython3-dev time
+          sudo timedatectl set-timezone "$TZ"
+
+      - name: 克隆 iStoreOS 源码
+        run: |
+          git clone --depth=1 -b "${{ inputs.istoreos_branch }}" https://github.com/istoreos/istoreos.git openwrt
+          cd openwrt && git log -1 --format='%H %s'
+
+      - name: 集成插件与配置 feeds
+        working-directory: openwrt
+        env:
+          ISTOREOS_BRANCH: ${{ inputs.istoreos_branch }}
+        run: bash ../scripts/01-setup-feeds-and-pkgs.sh
+
+      - name: 生成 .config
+        working-directory: openwrt
+        env:
+          CUSTOM_CONFIG_FILE: ../config/custom-packages.config
+          ENABLE_DOCKER: ${{ inputs.enable_docker }}
+          ENABLE_OAF: ${{ inputs.enable_oaf }}
+        run: bash ../scripts/02-generate-config.sh
+
+      - name: 预置 ESXi 主路由初始化文件
+        working-directory: openwrt
+        env:
+          ROLE: main-esxi
+          MAIN_LAN_IP: ${{ inputs.main_lan_ip }}
+        run: bash ../scripts/03-prepare-rootfs-files.sh
+
+      - name: 下载源码包
+        working-directory: openwrt
+        run: |
+          make download -j8 || make download -j1 V=s
+          find dl -size -1024c -exec rm -f {} \;
+
+      - name: 编译固件 (主路由)
+        working-directory: openwrt
+        run: |
+          echo "使用 $(nproc) 线程编译"
+          make -j$(nproc) || make -j1 V=s
+
+      - name: 封装 ESXi 主路由 OVA (默认 ${{ inputs.main_disk_gb }}GB)
+        run: |
+          IMG=$(ls openwrt/bin/targets/x86/64/*squashfs-combined-efi.img.gz | head -n1)
+          echo "源镜像: $IMG"
+          VM_NAME="iStoreOS-ESXi-Main" DISK_GB="${{ inputs.main_disk_gb }}" \
+          MEMORY_MB="${{ inputs.memory_mb }}" VCPU_COUNT=2 PLATFORM=esxi-main \
+            bash scripts/04-package-vm-images.sh "$IMG" "$GITHUB_WORKSPACE/output/esxi-main"
+          rm -f openwrt/bin/targets/x86/64/*combined*
+
+      - name: 重新打包群晖旁路由固件 (增量构建，仅重新生成 rootfs)
+        working-directory: openwrt
+        env:
+          ROLE: side-synology
+          SIDE_LAN_IP: ${{ inputs.side_lan_ip }}
+          SIDE_GATEWAY: ${{ inputs.side_gateway }}
+        run: |
+          bash ../scripts/03-prepare-rootfs-files.sh
+          make -j$(nproc) || make -j1 V=s
+
+      - name: 封装群晖 VMM 旁路由镜像 (默认 ${{ inputs.side_disk_gb }}GB)
+        run: |
+          IMG=$(ls openwrt/bin/targets/x86/64/*squashfs-combined-efi.img.gz | head -n1)
+          VM_NAME="iStoreOS-Synology-Side" DISK_GB="${{ inputs.side_disk_gb }}" \
+          MEMORY_MB="${{ inputs.memory_mb }}" VCPU_COUNT=1 PLATFORM=synology-side \
+            bash scripts/04-package-vm-images.sh "$IMG" "$GITHUB_WORKSPACE/output/synology-side"
+
+      - name: 生成发布说明
+        id: meta
+        run: |
+          TAG="istoreos-custom-$(date +%Y%m%d-%H%M)"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          cat > release.md << EOF
+          ## 自定义 iStoreOS x86_64 (${{ inputs.istoreos_branch }})
+
+          | 版本 | 推荐文件 | 后台地址 | 磁盘 |
+          |---|---|---|---|
+          | ESXi 主路由 | iStoreOS-ESXi-Main-${{ inputs.main_disk_gb }}G.ova | http://${{ inputs.main_lan_ip }} | ${{ inputs.main_disk_gb }}GB 精简置备 |
+          | 群晖 VMM 旁路由 | iStoreOS-Synology-Side-${{ inputs.side_disk_gb }}G.vmdk | http://${{ inputs.side_lan_ip }} (网关 ${{ inputs.side_gateway }}) | ${{ inputs.side_disk_gb }}GB |
+
+          默认账号 root，密码 password。登录后请立即修改密码。
+          已内置：HomeProxy(sing-box)、MosDNS、Lucky、OpenAppFilter、EQoSPlus、SQM、UPnP、BBR、irqbalance、ZRAM、Ksmbd、open-vm-tools、qemu-ga。
+          EOF
+          ls -lhR output
+
+      - name: 上传构建产物 (Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.tag }}
+          path: output/
+          retention-days: 7
+
+      - name: 发布到 Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: ${{ steps.meta.outputs.tag }}
+          body_path: release.md
+          files: |
+            output/esxi-main/*.ova
+            output/esxi-main/*-compact-efi.img.gz
+            output/synology-side/*.vmdk
+            output/synology-side/*.ova
+            output/synology-side/*-compact-efi.img.gz
