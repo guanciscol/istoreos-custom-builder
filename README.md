@@ -17,8 +17,8 @@
 - **代理**：HomeProxy（原生 sing-box，ImmortalWrt 维护）
 - **DNS**：MosDNS v5（国内外分流、防污染、缓存）
 - **远程访问**：Lucky（DDNS、反向代理、自动 SSL 证书、端口转发、网络唤醒）
-- **上网控制**：OpenAppFilter（按设备/时间段管控 App）、EQoSPlus（按设备限速）
-- **网络优化**：SQM（cake，降低高负载延迟）、BBR + FQ、TCP Fast Open、irqbalance、UPnP、针对 512MB 调整的 conntrack 参数
+- **网络优化**：软件流量分载（Flow Offloading 默认开启）、SQM（cake，降低高负载延迟）、BBR + FQ、TCP Fast Open、irqbalance、UPnP、针对 512MB 调整的 conntrack 参数
+- **未内置**：OpenAppFilter、EQoSPlus（已移除以获得更高转发速度）
 - **虚拟化**：open-vm-tools（ESXi）、qemu-ga（群晖 VMM）、VMXNET3 / PVSCSI / VirtIO 驱动
 - **系统**：ZRAM 内存压缩、DiskMan、Ksmbd 轻量 SMB 共享、iStore 软件中心
 - 默认**不内置 Docker**（512MB 内存不够用）；内存加到 1GB 以上可在构建时勾选 `enable_docker`

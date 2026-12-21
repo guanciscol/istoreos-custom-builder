@@ -7,12 +7,12 @@ set -euo pipefail
 # 环境变量：
 #   CUSTOM_CONFIG_FILE : 自定义包配置文件路径 (默认 ../config/custom-packages.config)
 #   ENABLE_DOCKER      : 是否内置 Docker (默认 false，针对 512MB 内存深度减负)
-#   ENABLE_OAF         : 是否内置 OpenAppFilter 上网应用过滤 (默认 true)
+#   ENABLE_OAF         : 是否内置 OpenAppFilter 上网应用过滤 (默认 false，关闭以获得更高转发性能)
 # =====================================================================
 
 CUSTOM_CONFIG_FILE="${CUSTOM_CONFIG_FILE:-../config/custom-packages.config}"
 ENABLE_DOCKER="${ENABLE_DOCKER:-false}"
-ENABLE_OAF="${ENABLE_OAF:-true}"
+ENABLE_OAF="${ENABLE_OAF:-false}"
 
 echo ">>> [1/5] 获取 iStoreOS 官方 x86_64_efi 配置种子..."
 if curl -fsSL --retry 3 --connect-timeout 15 "https://fw0.koolcenter.com/iStoreOS/x86_64_efi/config.seed" -o .config; then
@@ -102,4 +102,4 @@ echo ">>> [5/5] 执行 make defconfig 自动补全依赖并校验核心插件...
 make defconfig
 
 echo ">>> 核心定制软件包启用状态核验："
-grep -E "^CONFIG_PACKAGE_(luci-app-homeproxy|sing-box|luci-app-mosdns|luci-app-lucky|luci-app-oaf|luci-app-eqosplus|luci-app-sqm|open-vm-tools|qemu-ga|zram-swap|luci-app-ksmbd)=" .config || true
+grep -E "^CONFIG_PACKAGE_(luci-app-homeproxy|sing-box|luci-app-mosdns|luci-app-lucky|luci-app-sqm|open-vm-tools|qemu-ga|zram-swap|luci-app-ksmbd)=" .config || true

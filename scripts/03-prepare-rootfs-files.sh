@@ -128,10 +128,10 @@ if [ -f /etc/config/irqbalance ]; then
   uci -q commit irqbalance
 fi
 
-# 防火墙默认优化：开启 SYN-Flood 防护；默认关闭软件流量分载以确保 OpenAppFilter(应用过滤) DPI 与 sing-box TPROXY 精准生效
-# (若不使用应用过滤且追求极限 NAT 吞吐，可在后台「网络 -> 防火墙」手动勾选软件流量分载)
+# 防火墙默认优化：开启 SYN-Flood 防护与软件流量分载 (Flow Offloading)，提升转发速度、降低 CPU 占用
+# (已移除 OpenAppFilter/EQoSPlus；注：若以后手动启用 SQM 限速，建议关闭软件流量分载)
 uci -q set firewall.@defaults[0].synflood_protect='1'
-uci -q set firewall.@defaults[0].flow_offloading='0'
+uci -q set firewall.@defaults[0].flow_offloading='1'
 uci -q set firewall.@defaults[0].flow_offloading_hw='0'
 uci -q commit firewall
 

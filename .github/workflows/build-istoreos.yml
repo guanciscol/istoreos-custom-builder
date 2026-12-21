@@ -41,9 +41,9 @@ on:
         default: false
         type: boolean
       enable_oaf:
-        description: '内置 OpenAppFilter 应用过滤 (上网控制)'
+        description: '内置 OpenAppFilter 应用过滤 (上网控制，默认关闭以提升转发性能)'
         required: true
-        default: true
+        default: false
         type: boolean
 
 env:
@@ -156,7 +156,8 @@ jobs:
           | 群晖 VMM 旁路由 | iStoreOS-Synology-Side-${{ inputs.side_disk_gb }}G.vmdk | http://${{ inputs.side_lan_ip }} (网关 ${{ inputs.side_gateway }}) | ${{ inputs.side_disk_gb }}GB |
 
           默认账号 root，密码 password。登录后请立即修改密码。
-          已内置：HomeProxy(sing-box)、MosDNS、Lucky、OpenAppFilter、EQoSPlus、SQM、UPnP、BBR、irqbalance、ZRAM、Ksmbd、open-vm-tools、qemu-ga。
+          已内置：HomeProxy(sing-box)、MosDNS、Lucky、SQM、UPnP、BBR、软件流量分载、irqbalance、ZRAM、Ksmbd、open-vm-tools、qemu-ga。
+          已移除：OpenAppFilter、EQoSPlus（追求更高转发速度）。
           EOF
           ls -lhR output
 

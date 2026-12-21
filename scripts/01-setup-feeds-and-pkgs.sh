@@ -8,12 +8,11 @@ set -euo pipefail
 # 用法：在 iStoreOS 源码根目录下执行 bash ../scripts/01-setup-feeds-and-pkgs.sh
 # =====================================================================
 
-echo ">>> [1/4] 写入 iStoreOS 官方扩展 feeds.conf (含 DiskMan、OpenAppFilter 应用过滤、iStore 商店)..."
+echo ">>> [1/4] 写入 iStoreOS 官方扩展 feeds.conf (含 DiskMan、iStore 商店)..."
 cat > feeds.conf << 'EOF'
 src-include defaults feeds.conf.default
 src-git third_party https://github.com/linkease/istore-packages.git;main
 src-git diskman https://github.com/jjm2473/luci-app-diskman.git;dev
-src-git oaf https://github.com/jjm2473/OpenAppFilter.git;dev8
 src-git linkease_nas https://github.com/linkease/nas-packages.git;master
 src-git linkease_nas_luci https://github.com/linkease/nas-packages-luci.git;main
 src-git jjm2473_apps https://github.com/jjm2473/openwrt-apps.git;main
@@ -29,7 +28,7 @@ git clone --depth=1 -b 26.x https://github.com/sbwml/packages_lang_golang.git fe
 
 echo ">>> [4/4] 清理重复旧包并拉取最新精选第三方插件到 package/custom ..."
 # 移除 feeds 中可能存在的同名旧版包，确保使用最新上游版本避免冲突
-find ./feeds -name "Makefile" | grep -E "(v2ray-geodata|mosdns|luci-app-lucky|/lucky/Makefile|luci-app-homeproxy|luci-app-eqosplus)" | xargs -r dirname | xargs -r rm -rf
+find ./feeds -name "Makefile" | grep -E "(v2ray-geodata|mosdns|luci-app-lucky|/lucky/Makefile|luci-app-homeproxy)" | xargs -r dirname | xargs -r rm -rf
 
 rm -rf package/custom
 mkdir -p package/custom
@@ -55,9 +54,6 @@ git clone --depth=1 https://github.com/sbwml/v2ray-geodata.git package/custom/v2
 
 # 3. Lucky (国产极低内存全能工具：DDNS + 反向代理 + 自动免费 SSL 证书 + 端口转发 + 网络唤醒)
 git clone --depth=1 -b main https://github.com/gdy666/luci-app-lucky.git package/custom/luci-app-lucky
-
-# 4. EQoSPlus (适配 Firewall4/nftables 的局域网单设备 IP/MAC 定时限速控制)
-git clone --depth=1 -b main https://github.com/sirpdboy/luci-app-eqosplus.git package/custom/luci-app-eqosplus
 
 echo ">>> 插件源码准备完成！当前 package/custom 目录列表："
 ls -la package/custom
