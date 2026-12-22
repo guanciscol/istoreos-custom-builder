@@ -31,7 +31,15 @@ trap 'rm -rf "${WORK_DIR}"' EXIT
 
 echo ">>> [1/5] 备份原始精简版 .img.gz 并解压 RAW 镜像 (${VM_NAME})..."
 cp -f "${SRC_IMG_GZ}" "${OUT_DIR}/${VM_NAME}-compact-efi.img.gz"
-gzip -dc "${SRC_IMG_GZ}" > "${WORK_DIR}/work.img"
+gzip -dc "${SRC_IMG_GZ}" > "${WORK_DIR}/work.img" || {
+  RC=$?
+  # OpenWrt/iStoreOS appends fwtool metadata to .img.gz, so gzip exits 2 ("trailing garbage ignored")
+  if [ "${RC}" -ne 2 ] || [ ! -s "${WORK_DIR}/work.img" ]; then
+    echo "    [错误] 解压 ${SRC_IMG_GZ} 失败 (exit=${RC})" >&2
+    exit "${RC}"
+  fi
+  echo "    已忽略 OpenWrt 固件尾部元数据 (fwtool metadata)，解压正常。"
+}
 
 echo ">>> [2/5] 将虚拟磁盘稀疏扩容至 ${DISK_GB}GB，并无损拉伸 iStoreOS 第 3 分区 (/overlay)..."
 qemu-img resize -f raw "${WORK_DIR}/work.img" "${DISK_GB}G"
@@ -197,7 +205,8 @@ EOF
 # 生成校验文件
 (
   cd "${OUT_DIR}"
-  sha256sum * > SHA256SUMS.txt
+  rm -f SHA256SUMS.txt
+  sha256sum *.ova *.vmdk *.img.gz > SHA256SUMS.txt
 )
 
 echo ">>> [${VM_NAME}] 虚拟机镜像封装全部完成！输出文件列表："
